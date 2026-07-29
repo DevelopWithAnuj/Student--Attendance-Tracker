@@ -314,7 +314,7 @@ export default function Home() {
                   Deploy Dashboard
                 </Button>
               </LoginLink>
-              <Button size="lg" variant="outline" className="h-16 px-12 rounded-[24px] text-lg font-black text-white border-slate-700 hover:bg-slate-800">
+              <Button size="lg" variant="outline" className="h-16 px-12 rounded-[24px] bg-slate-500 text-lg font-black text-white border-slate-700 hover:bg-slate-800 hover:text-white">
                 Talk to Sales
               </Button>
             </div>
