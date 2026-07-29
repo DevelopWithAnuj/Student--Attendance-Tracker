@@ -3,6 +3,7 @@ import { attendance, branches, courses, students, years } from "@/utils/schema";
 import { NextResponse } from "next/server";
 import { eq, and, gte, lte } from "drizzle-orm";
 import moment from "moment";
+import { getKindeServerSession } from "@kinde-oss/kinde-auth-nextjs/server";
 
 export async function GET(request) {
   try {
@@ -24,13 +25,13 @@ export async function GET(request) {
       let endDate = moment(startDate).endOf("month").format("YYYY-MM-DD");
 
       // If current month, cap at today
-      if (moment(startDate).isSame(moment(), 'month')) {
-          endDate = moment().format("YYYY-MM-DD");
+      if (moment(startDate).isSame(moment(), "month")) {
+        endDate = moment().format("YYYY-MM-DD");
       }
 
-      conditions.push(
-        and(gte(attendance.date, startDate), lte(attendance.date, endDate))
-      );
+      // Push conditions directly to array (avoid nested `and()`)
+      conditions.push(gte(attendance.date, startDate));
+      conditions.push(lte(attendance.date, endDate));
     }
 
     const query = db
@@ -61,27 +62,43 @@ export async function GET(request) {
       query.where(and(...conditions));
     }
 
-    const attendances = await query;
+    const result = await query;
 
-    return NextResponse.json({ result: attendances });
+    return NextResponse.json({ result });
   } catch (error) {
-    console.error("Attendance API Error:", error);
+    console.error("Attendance API GET Error:", error);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
 
 export async function POST(req) {
-  const data = await req.json();
-
   try {
+    const { getUser } = getKindeServerSession();
+    const user = await getUser();
+
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const data = await req.json();
+
+    if (!data?.studentId || !data?.date) {
+      return NextResponse.json(
+        { error: "Student ID and date are required" },
+        { status: 400 },
+      );
+    }
+
+    const studentId = Number(data.studentId);
+
     const [existing] = await db
       .select()
       .from(attendance)
       .where(
         and(
-          eq(attendance.studentId, data.studentId),
-          eq(attendance.date, data.date)
-        )
+          eq(attendance.studentId, studentId),
+          eq(attendance.date, data.date),
+        ),
       );
 
     if (existing) {
@@ -93,10 +110,20 @@ export async function POST(req) {
       return NextResponse.json({ data: updated });
     }
 
-    const [created] = await db.insert(attendance).values(data).returning();
+    const [created] = await db
+      .insert(attendance)
+      .values({
+        studentId,
+        day: Number(data.day),
+        date: data.date,
+        status: data.status,
+        createdAt: new Date(),
+      })
+      .returning();
+
     return NextResponse.json({ data: created }, { status: 201 });
   } catch (error) {
-    console.error("Attendance POST Error:", error);
+    console.error("Attendance API POST Error:", error);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }

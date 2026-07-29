@@ -1,7 +1,7 @@
 import { db } from "@/utils/db";
 import { attendance, students, branches, courses, years } from "@/utils/schema";
 import { NextResponse } from "next/server";
-import { and, eq, gte, lte, sql } from "drizzle-orm";
+import { and, eq, gte, lte, sql, inArray } from "drizzle-orm";
 import moment from "moment";
 
 export async function GET(request) {
@@ -14,8 +14,8 @@ export async function GET(request) {
 
     if (!monthParam) {
       return NextResponse.json(
-        { error: "Month parameter is required" },
-        { status: 400 }
+        { error: "Month parameter is required (format: MM/YYYY)" },
+        { status: 400 },
       );
     }
 
@@ -23,9 +23,9 @@ export async function GET(request) {
     const startDate = moment(`${y}-${m}-01`).format("YYYY-MM-DD");
     let endDate = moment(startDate).endOf("month").format("YYYY-MM-DD");
 
-    // If the selected month is the current month, cap at today
-    if (moment(startDate).isSame(moment(), 'month')) {
-        endDate = moment().format("YYYY-MM-DD");
+    // If selected month is the current month, cap at today
+    if (moment(startDate).isSame(moment(), "month")) {
+      endDate = moment().format("YYYY-MM-DD");
     }
 
     const conditions = [
@@ -38,15 +38,18 @@ export async function GET(request) {
     if (courseParam) studentConditions.push(eq(courses.name, courseParam));
     if (yearParam) studentConditions.push(eq(years.value, yearParam));
 
-    const studentSubQuery = db
-      .select({ id: students.id })
-      .from(students)
-      .leftJoin(branches, eq(branches.id, students.branchId))
-      .leftJoin(courses, eq(courses.id, students.courseId))
-      .leftJoin(years, eq(years.id, students.yearId))
-      .where(and(...studentConditions));
+    // Only apply subquery filter if at least one filter param was supplied
+    if (studentConditions.length > 0) {
+      const studentSubQuery = db
+        .select({ id: students.id })
+        .from(students)
+        .leftJoin(branches, eq(branches.id, students.branchId))
+        .leftJoin(courses, eq(courses.id, students.courseId))
+        .leftJoin(years, eq(years.id, students.yearId))
+        .where(and(...studentConditions));
 
-    conditions.push(sql`student_id in ${studentSubQuery}`);
+      conditions.push(inArray(attendance.studentId, studentSubQuery));
+    }
 
     const dailyAttendance = await db
       .select({
@@ -59,10 +62,16 @@ export async function GET(request) {
       .groupBy(attendance.date)
       .orderBy(attendance.date);
 
-    const trendData = dailyAttendance.map((day) => ({
-      date: moment(day.date).format("DD"),
-      percentage: Math.round((day.presentCount / day.totalCount) * 100),
-    }));
+    const trendData = dailyAttendance.map((day) => {
+      const present = Number(day.presentCount) || 0;
+      const total = Number(day.totalCount) || 0;
+      const percentage = total > 0 ? Math.round((present / total) * 100) : 0;
+
+      return {
+        date: moment(day.date).format("DD"),
+        percentage,
+      };
+    });
 
     return NextResponse.json({ result: trendData });
   } catch (error) {

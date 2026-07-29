@@ -23,21 +23,22 @@ export async function GET(request) {
       const [m, y] = monthParam.split("/");
       const startDate = moment(`${y}-${m}-01`).format("YYYY-MM-DD");
       const endDate = moment(startDate).endOf("month").format("YYYY-MM-DD");
-      conditions.push(
-        and(gte(attendance.date, startDate), lte(attendance.date, endDate))
-      );
+
+      // Push date boundaries directly into conditions
+      conditions.push(gte(attendance.date, startDate));
+      conditions.push(lte(attendance.date, endDate));
     }
 
     const query = db
       .select({
-        studentName: students.name,
-        studentEmail: students.email,
-        studentPhone: students.phone,
-        course: courses.name,
-        branch: branches.name,
-        year: years.value,
-        date: attendance.date,
-        status: attendance.status,
+        "Student Name": students.name,
+        "Student Email": students.email,
+        "Phone": students.phone,
+        "Course": courses.name,
+        "Branch": branches.name,
+        "Year": years.value,
+        "Date": attendance.date,
+        "Status": attendance.status,
       })
       .from(attendance)
       .innerJoin(students, eq(students.id, attendance.studentId))
@@ -51,16 +52,26 @@ export async function GET(request) {
 
     const attendances = await query;
 
+    // Convert data to CSV format
     const csv = Papa.unparse(attendances);
 
+    // Format filename dynamically based on month param if present
+    const fileName = monthParam
+      ? `attendance_${monthParam.replace("/", "-")}.csv`
+      : "attendance.csv";
+
     return new Response(csv, {
+      status: 200,
       headers: {
-        "Content-Type": "text/csv",
-        "Content-Disposition": "attachment; filename=attendance.csv",
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": `attachment; filename="${fileName}"`,
       },
     });
   } catch (error) {
     console.error("CSV Export Error:", error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to export CSV file", details: error.message },
+      { status: 500 }
+    );
   }
 }

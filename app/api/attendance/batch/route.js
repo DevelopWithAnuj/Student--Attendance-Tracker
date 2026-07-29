@@ -1,34 +1,31 @@
 import { db } from "@/utils/db";
 import { attendance } from "@/utils/schema";
 import { NextResponse } from "next/server";
-import { eq, and } from "drizzle-orm";
+import { sql } from "drizzle-orm";
+import { getKindeServerSession } from "@kinde-oss/kinde-auth-nextjs/server";
 
 export async function POST(req) {
-  const data = await req.json();
-
   try {
-    await db.transaction(async (tx) => {
-      for (const item of data) {
-        const [existing] = await tx
-          .select()
-          .from(attendance)
-          .where(
-            and(
-              eq(attendance.studentId, item.studentId),
-              eq(attendance.date, item.date)
-            )
-          );
+    const { getUser } = getKindeServerSession();
+    const user = await getUser();
 
-        if (existing) {
-          await tx
-            .update(attendance)
-            .set({ status: item.status })
-            .where(eq(attendance.id, existing.id));
-        } else {
-          await tx.insert(attendance).values(item);
-        }
-      }
-    });
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const data = await req.json();
+
+    if (!Array.isArray(data) || data.length === 0) {
+      return NextResponse.json({ error: "Payload must be a non-empty array" }, { status: 400 });
+    }
+
+    await db
+      .insert(attendance)
+      .values(data)
+      .onConflictDoUpdate({
+        target: [attendance.studentId, attendance.date],
+        set: { status: sql`EXCLUDED.status` },
+      });
 
     return NextResponse.json({ message: "Attendance saved successfully" });
   } catch (error) {
@@ -36,4 +33,3 @@ export async function POST(req) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
-
