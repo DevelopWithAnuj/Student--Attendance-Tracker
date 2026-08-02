@@ -137,7 +137,7 @@ const ManagementTable = ({
           <DialogContent className="max-w-md p-0 overflow-hidden border-none shadow-2xl rounded-3xl bg-white dark:bg-slate-950">
             <div className="p-8 pb-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
               <DialogHeader>
-                <DialogTitle className="text-2xl font-black tracking-tight tracking-tight">New {title}</DialogTitle>
+                <DialogTitle className="text-2xl font-black tracking-tight">New {title}</DialogTitle>
               </DialogHeader>
             </div>
             <form onSubmit={handleSubmitAdd(handleCreate)} className="p-8 pt-6 space-y-6">
@@ -224,7 +224,7 @@ const ManagementTable = ({
                           <DialogContent className="max-w-md p-0 overflow-hidden border-none shadow-2xl rounded-3xl bg-white dark:bg-slate-950">
                             <div className="p-8 pb-4 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
                               <DialogHeader>
-                                <DialogTitle className="text-2xl font-black tracking-tight tracking-tight">Modify {title}</DialogTitle>
+                                <DialogTitle className="text-2xl font-black tracking-tight">Modify {title}</DialogTitle>
                               </DialogHeader>
                             </div>
                             <form onSubmit={handleSubmitEdit(handleUpdate)} className="p-8 pt-6 space-y-6">
