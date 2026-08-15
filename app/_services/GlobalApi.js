@@ -107,8 +107,6 @@ const GetAttendanceTrend = (course, branch, year, month) => {
   }));
 };
 
-const SyncDbSequence = () => handleApiCall(() => axios.post("/api/debug/sync-sequence"));
-
 export default {
   GetAllCourses,
   CreateCourse,
@@ -129,7 +127,6 @@ export default {
   GetAttendanceList,
   takeAttendance,
   takeBulkAttendance,
-  SyncDbSequence,
   GetDashboardSummary,
   GetAttendanceTrend,
 };

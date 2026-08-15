@@ -54,19 +54,6 @@ const Student = () => {
     // .finally(() => setLoading(false));
   }
 
-  const handleSync = () => {
-    toast.info("Attempting to sync database sequence...");
-    GlobalApi.SyncDbSequence()
-      .then(response => {
-        console.log(response.data);
-        toast.success(response.data.message);
-      })
-      .catch(error => {
-        console.error('Error syncing DB:', error);
-        toast.error(error?.response?.data?.error || 'Failed to sync database sequence.');
-      });
-  };
-
   const handleExportCSV = () => {
     if (studentTableRef.current) {
       studentTableRef.current.triggerCsvExport();
@@ -112,14 +99,6 @@ const Student = () => {
             </PopoverTrigger>
             <PopoverContent className="w-56 p-2 rounded-2xl border-slate-200 dark:border-slate-800 shadow-2xl" align="end">
               <div className="grid gap-1">
-                <Button
-                  onClick={handleSync}
-                  variant="ghost"
-                  className="justify-start h-10 rounded-lg font-bold text-slate-600"
-                >
-                  Sync Database
-                </Button>
-                <div className="h-[1px] bg-slate-100 dark:bg-slate-800 my-1" />
                 <p className="px-3 py-2 text-[10px] font-black uppercase tracking-widest text-slate-400">Manage</p>
                 <AddNewStudent
                   courseList={courseList}
