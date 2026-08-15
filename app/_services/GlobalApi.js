@@ -107,6 +107,10 @@ const GetAttendanceTrend = (course, branch, year, month) => {
   }));
 };
 
+const GetCurrentUser = () => handleApiCall(() => axios.get("/api/me"));
+const GetUsers = () => handleApiCall(() => axios.get("/api/users"));
+const UpdateUserRole = (data) => handleApiCall(() => axios.put("/api/users", data));
+
 export default {
   GetAllCourses,
   CreateCourse,
@@ -129,4 +133,7 @@ export default {
   takeBulkAttendance,
   GetDashboardSummary,
   GetAttendanceTrend,
+  GetCurrentUser,
+  GetUsers,
+  UpdateUserRole,
 };

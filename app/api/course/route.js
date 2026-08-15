@@ -2,7 +2,9 @@ import { db } from "@/utils/db";
 import { courses, students } from "@/utils/schema";
 import { and, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { getKindeServerSession } from "@kinde-oss/kinde-auth-nextjs/server";
+import { ensureCurrentUser, hasRole } from "@/lib/auth";
+
+const isUniqueConstraintError = (error) => error?.cause?.code === "23505";
 
 export async function GET() {
   try {
@@ -21,10 +23,12 @@ export async function GET() {
 
 export async function POST(req) {
   try {
-    const { getUser } = getKindeServerSession();
-    const user = await getUser();
-    if (!user || !user.email) {
+    const { appUser } = await ensureCurrentUser();
+    if (!appUser) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (!hasRole(appUser, ["admin"])) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const { name } = await req.json();
@@ -37,11 +41,17 @@ export async function POST(req) {
 
     const result = await db
       .insert(courses)
-      .values({ name, createdBy: user.email })
+      .values({ name: name.trim(), createdBy: appUser.email })
       .returning();
 
     return NextResponse.json({ result });
   } catch (error) {
+    if (isUniqueConstraintError(error)) {
+      return NextResponse.json(
+        { error: "Course already exists" },
+        { status: 409 },
+      );
+    }
     return NextResponse.json(
       { error: "Failed to create course", details: error.message },
       { status: 500 },
@@ -52,10 +62,12 @@ export async function POST(req) {
 // UPDATE course
 export async function PUT(req) {
   try {
-    const { getUser } = getKindeServerSession();
-    const user = await getUser();
-    if (!user) {
+    const { appUser } = await ensureCurrentUser();
+    if (!appUser) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (!hasRole(appUser, ["admin"])) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const { id, name } = await req.json();
@@ -68,12 +80,22 @@ export async function PUT(req) {
 
     const result = await db
       .update(courses)
-      .set({ name })
+      .set({ name: name.trim() })
       .where(and(eq(courses.id, id), isNull(courses.deletedAt)))
       .returning();
 
+    if (result.length === 0) {
+      return NextResponse.json({ error: "Course not found" }, { status: 404 });
+    }
+
     return NextResponse.json({ result });
   } catch (error) {
+    if (isUniqueConstraintError(error)) {
+      return NextResponse.json(
+        { error: "Course already exists" },
+        { status: 409 },
+      );
+    }
     return NextResponse.json(
       { error: "Failed to update course", details: error.message },
       { status: 500 },
@@ -84,10 +106,12 @@ export async function PUT(req) {
 // DELETE course
 export async function DELETE(req) {
   try {
-    const { getUser } = getKindeServerSession();
-    const user = await getUser();
-    if (!user) {
+    const { appUser } = await ensureCurrentUser();
+    if (!appUser) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (!hasRole(appUser, ["admin"])) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const { id } = await req.json();
@@ -114,6 +138,10 @@ export async function DELETE(req) {
 
       return deletedCourse ? [deletedCourse] : [];
     });
+
+    if (result.length === 0) {
+      return NextResponse.json({ error: "Course not found" }, { status: 404 });
+    }
 
     return NextResponse.json({ result });
   } catch (error) {

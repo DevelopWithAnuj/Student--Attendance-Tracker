@@ -2,7 +2,9 @@ import { db } from "@/utils/db";
 import { branches, students } from "@/utils/schema";
 import { and, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { getKindeServerSession } from "@kinde-oss/kinde-auth-nextjs/server";
+import { ensureCurrentUser, hasRole } from "@/lib/auth";
+
+const isUniqueConstraintError = (error) => error?.cause?.code === "23505";
 
 export async function GET(request) {
   try {
@@ -21,10 +23,12 @@ export async function GET(request) {
 
 export async function POST(req) {
   try {
-    const { getUser } = getKindeServerSession();
-    const user = await getUser();
-    if (!user || !user.email) {
+    const { appUser } = await ensureCurrentUser();
+    if (!appUser) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (!hasRole(appUser, ["admin"])) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const { name } = await req.json();
     if (!name) {
@@ -36,11 +40,17 @@ export async function POST(req) {
 
     const result = await db
       .insert(branches)
-      .values({ name, createdBy: user.email })
+      .values({ name: name.trim(), createdBy: appUser.email })
       .returning();
 
     return NextResponse.json({ result });
   } catch (error) {
+    if (isUniqueConstraintError(error)) {
+      return NextResponse.json(
+        { error: "Branch already exists" },
+        { status: 409 },
+      );
+    }
     return NextResponse.json(
       {
         error: "Failed to create branch",
@@ -55,15 +65,17 @@ export async function POST(req) {
 
 export async function PUT(req) {
   try {
-    const { getUser } = getKindeServerSession();
-    const user = await getUser();
-    if (!user) {
+    const { appUser } = await ensureCurrentUser();
+    if (!appUser) {
       return NextResponse.json(
         {
           error: "Unauthorized",
         },
         { status: 401 },
       );
+    }
+    if (!hasRole(appUser, ["admin"])) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const { id, name } = await req.json();
     if (!id || !name) {
@@ -74,11 +86,20 @@ export async function PUT(req) {
     }
     const result = await db
       .update(branches)
-      .set({ name })
+      .set({ name: name.trim() })
       .where(and(eq(branches.id, id), isNull(branches.deletedAt)))
       .returning();
+    if (result.length === 0) {
+      return NextResponse.json({ error: "Branch not found" }, { status: 404 });
+    }
     return NextResponse.json({ result });
   } catch (error) {
+    if (isUniqueConstraintError(error)) {
+      return NextResponse.json(
+        { error: "Branch already exists" },
+        { status: 409 },
+      );
+    }
     return NextResponse.json(
       {
         error: "Failed to update branch",
@@ -93,15 +114,17 @@ export async function PUT(req) {
 
 export async function DELETE(req) {
   try {
-    const { getUser } = getKindeServerSession();
-    const user = await getUser();
-    if (!user) {
+    const { appUser } = await ensureCurrentUser();
+    if (!appUser) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (!hasRole(appUser, ["admin"])) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const { id } = await req.json();
     if (!id) {
       return NextResponse.json(
-        { error: "Course ID is required" },
+        { error: "Branch ID is required" },
         { status: 400 },
       );
     }
@@ -121,6 +144,10 @@ export async function DELETE(req) {
 
       return deletedBranch ? [deletedBranch] : [];
     });
+    if (result.length === 0) {
+      return NextResponse.json({ error: "Branch not found" }, { status: 404 });
+    }
+
     return NextResponse.json({ result });
   } catch (error) {
     return NextResponse.json(

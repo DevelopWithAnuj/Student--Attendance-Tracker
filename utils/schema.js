@@ -7,6 +7,7 @@ import {
   timestamp,
   date,
   uniqueIndex,
+  check,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
@@ -47,9 +48,11 @@ export const attendance = pgTable(
   "attendance",
   {
     id: serial("id").primaryKey(),
-    studentId: integer("student_id").references(() => students.id, {
-      onDelete: "cascade",
-    }),
+    studentId: integer("student_id")
+      .notNull()
+      .references(() => students.id, {
+        onDelete: "cascade",
+      }),
     date: date("date").notNull(),
     status: varchar("status", { length: 20 }).notNull().default("Present"),
     createdAt: timestamp("created_at", { withTimezone: true }),
@@ -59,18 +62,31 @@ export const attendance = pgTable(
       table.studentId,
       table.date,
     ),
+    statusCheck: check(
+      "attendance_status_check",
+      sql`${table.status} IN ('Present', 'Absent', 'Late', 'On Leave', 'Holiday')`,
+    ),
   }),
 );
 
 // user table
-export const users = pgTable("users", {
-  id: serial("id").primaryKey(),
-  kindeId: varchar("kinde_id").unique().notNull(), // Kinde ki unique ID
-  email: varchar("email").unique().notNull(),
-  role: varchar("role", { length: 20 }).notNull().default("student"),
-  createdAt: timestamp("created_at", { withTimezone: true }),
-  deletedAt: timestamp("deleted_at", { withTimezone: true }),
-});
+export const users = pgTable(
+  "users",
+  {
+    id: serial("id").primaryKey(),
+    kindeId: varchar("kinde_id").unique().notNull(), // Kinde ki unique ID
+    email: varchar("email").unique().notNull(),
+    role: varchar("role", { length: 20 }).notNull().default("student"),
+    createdAt: timestamp("created_at", { withTimezone: true }),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (table) => ({
+    roleCheck: check(
+      "users_role_check",
+      sql`${table.role} IN ('admin', 'faculty', 'student')`,
+    ),
+  }),
+);
 
 // Isi tarah courses, branches, aur years mein bhi 'createdBy' add karein.
 

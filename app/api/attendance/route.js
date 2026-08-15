@@ -3,7 +3,9 @@ import { attendance, branches, courses, students, years } from "@/utils/schema";
 import { NextResponse } from "next/server";
 import { eq, and, gte, lte, isNull } from "drizzle-orm";
 import moment from "moment";
-import { getKindeServerSession } from "@kinde-oss/kinde-auth-nextjs/server";
+import { ensureCurrentUser, hasRole } from "@/lib/auth";
+
+const VALID_STATUSES = ["Present", "Absent", "Late", "On Leave", "Holiday"];
 
 export async function GET(request) {
   try {
@@ -89,23 +91,43 @@ export async function GET(request) {
 
 export async function POST(req) {
   try {
-    const { getUser } = getKindeServerSession();
-    const user = await getUser();
+    const { appUser } = await ensureCurrentUser();
 
-    if (!user) {
+    if (!appUser) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (!hasRole(appUser, ["admin", "faculty"])) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const data = await req.json();
 
-    if (!data?.studentId || !data?.date) {
+    if (!data?.studentId || !data?.date || !VALID_STATUSES.includes(data.status)) {
       return NextResponse.json(
-        { error: "Student ID and date are required" },
+        { error: "Student ID, date, and valid status are required" },
         { status: 400 },
       );
     }
 
     const studentId = Number(data.studentId);
+    if (!Number.isInteger(studentId) || studentId <= 0) {
+      return NextResponse.json(
+        { error: "Student ID must be a positive integer" },
+        { status: 400 },
+      );
+    }
+
+    const [activeStudent] = await db
+      .select({ id: students.id })
+      .from(students)
+      .where(and(eq(students.id, studentId), isNull(students.deletedAt)));
+
+    if (!activeStudent) {
+      return NextResponse.json(
+        { error: "Student does not exist or has been deleted" },
+        { status: 404 },
+      );
+    }
 
     const [existing] = await db
       .select()

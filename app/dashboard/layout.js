@@ -4,9 +4,11 @@ import React, { useState, useEffect } from "react";
 import SideNav from "./_components/SideNav";
 import Header from "./_components/Header";
 import { NotificationProvider } from "../_context/NotificationContext";
+import GlobalApi from "../_services/GlobalApi";
 
 const Layout = ({ children }) => {
   const [mounted, setMounted] = useState(false);
+  const [userRole, setUserRole] = useState("student");
 
   // Lazy Initialization: Function executes once on client mount
   const [isCollapsed, setIsCollapsed] = useState(() => {
@@ -19,6 +21,16 @@ const Layout = ({ children }) => {
 
   useEffect(() => {
     setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    GlobalApi.GetCurrentUser()
+      .then((response) => {
+        setUserRole(response.data?.result?.role || "student");
+      })
+      .catch(() => {
+        setUserRole("student");
+      });
   }, []);
 
   const toggleSidebar = () => {
@@ -41,6 +53,7 @@ const Layout = ({ children }) => {
           <SideNav
             isCollapsed={mounted ? isCollapsed : false}
             toggleSidebar={toggleSidebar}
+            userRole={userRole}
           />
         </div>
 
@@ -50,7 +63,7 @@ const Layout = ({ children }) => {
             mounted && isCollapsed ? "md:ml-20" : "md:ml-64"
           }`}
         >
-          <Header />
+          <Header userRole={userRole} />
           <main className="flex-1">{children}</main>
         </div>
       </div>

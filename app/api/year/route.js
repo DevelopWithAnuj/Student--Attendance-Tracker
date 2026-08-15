@@ -2,7 +2,9 @@ import { db } from "@/utils/db";
 import { students, years } from "@/utils/schema";
 import { and, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { getKindeServerSession } from "@kinde-oss/kinde-auth-nextjs/server";
+import { ensureCurrentUser, hasRole } from "@/lib/auth";
+
+const isUniqueConstraintError = (error) => error?.cause?.code === "23505";
 
 export async function GET(request) {
   try {
@@ -23,10 +25,12 @@ export async function GET(request) {
 
 export async function POST(req) {
   try {
-    const { getUser } = getKindeServerSession();
-    const user = await getUser();
-    if (!user || !user.email) {
+    const { appUser } = await ensureCurrentUser();
+    if (!appUser) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (!hasRole(appUser, ["admin"])) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const { value } = await req.json();
     if (!value) {
@@ -37,10 +41,16 @@ export async function POST(req) {
     }
     const result = await db
       .insert(years)
-      .values({ value, createdBy: user.email })
+      .values({ value: value.trim(), createdBy: appUser.email })
       .returning();
     return NextResponse.json({ result });
   } catch (error) {
+    if (isUniqueConstraintError(error)) {
+      return NextResponse.json(
+        { error: "Year already exists" },
+        { status: 409 },
+      );
+    }
     return NextResponse.json(
       {
         error: "Failed to create year",
@@ -55,10 +65,12 @@ export async function POST(req) {
 
 export async function PUT(req) {
   try {
-    const { getUser } = getKindeServerSession();
-    const user = await getUser();
-    if (!user) {
+    const { appUser } = await ensureCurrentUser();
+    if (!appUser) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (!hasRole(appUser, ["admin"])) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const { id, value } = await req.json();
     if (!id || !value) {
@@ -71,11 +83,20 @@ export async function PUT(req) {
     }
     const result = await db
       .update(years)
-      .set({ value })
+      .set({ value: value.trim() })
       .where(and(eq(years.id, id), isNull(years.deletedAt)))
       .returning();
+    if (result.length === 0) {
+      return NextResponse.json({ error: "Year not found" }, { status: 404 });
+    }
     return NextResponse.json({ result });
   } catch (error) {
+    if (isUniqueConstraintError(error)) {
+      return NextResponse.json(
+        { error: "Year already exists" },
+        { status: 409 },
+      );
+    }
     return NextResponse.json(
       {
         error: "Failed to update year",
@@ -90,10 +111,12 @@ export async function PUT(req) {
 
 export async function DELETE(req) {
   try {
-    const { getUser } = getKindeServerSession();
-    const user = await getUser();
-    if (!user) {
+    const { appUser } = await ensureCurrentUser();
+    if (!appUser) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (!hasRole(appUser, ["admin"])) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const { id } = await req.json();
     if (!id) {
@@ -118,6 +141,10 @@ export async function DELETE(req) {
 
       return deletedYear ? [deletedYear] : [];
     });
+    if (result.length === 0) {
+      return NextResponse.json({ error: "Year not found" }, { status: 404 });
+    }
+
     return NextResponse.json({ result });
   } catch (error) {
     return NextResponse.json(

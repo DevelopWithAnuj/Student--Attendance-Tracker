@@ -2,24 +2,72 @@ import { db } from "@/utils/db";
 import { students, branches, courses, years } from "@/utils/schema";
 import { eq, and, sql, ne, isNull, or } from "drizzle-orm";
 import { NextResponse } from "next/server";
-import { getKindeServerSession } from "@kinde-oss/kinde-auth-nextjs/server";
+import { ensureCurrentUser, hasRole } from "@/lib/auth";
+
+const isUniqueConstraintError = (error) => error?.cause?.code === "23505";
+
+const parseOptionalId = (value) => {
+  if (!value) return null;
+
+  const id = Number(value);
+  return Number.isInteger(id) && id > 0 ? id : Number.NaN;
+};
+
+async function validateActiveReferences({ courseId, branchId, yearId }) {
+  const checks = [
+    [courseId, courses, courses.id, "Course"],
+    [branchId, branches, branches.id, "Branch"],
+    [yearId, years, years.id, "Year"],
+  ];
+
+  for (const [id, table, column, label] of checks) {
+    if (!id) continue;
+    if (Number.isNaN(id)) return `${label} ID is invalid`;
+
+    const [record] = await db
+      .select({ id: column })
+      .from(table)
+      .where(and(eq(column, id), isNull(table.deletedAt)));
+
+    if (!record) {
+      return `${label} does not exist or has been deleted`;
+    }
+  }
+
+  return null;
+}
 
 // CREATE Student
 export async function POST(req) {
   try {
-    const { getUser } = getKindeServerSession();
-    const user = await getUser();
+    const { appUser } = await ensureCurrentUser();
     const data = await req.json();
 
-    if (!user || !user.email) {
+    if (!appUser) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    if (!hasRole(appUser, ["admin", "faculty"])) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
 
-    if (!data?.email || !data?.phone) {
+    if (!data?.name || !data?.email || !data?.phone || !data?.address) {
       return NextResponse.json(
-        { error: "Email and phone are required" },
+        { error: "Name, email, phone, and address are required" },
         { status: 400 },
       );
+    }
+
+    const courseId = parseOptionalId(data.courseId);
+    const branchId = parseOptionalId(data.branchId);
+    const yearId = parseOptionalId(data.yearId);
+    const referenceError = await validateActiveReferences({
+      courseId,
+      branchId,
+      yearId,
+    });
+
+    if (referenceError) {
+      return NextResponse.json({ error: referenceError }, { status: 400 });
     }
 
     // Check duplicate active email/phone.
@@ -53,21 +101,18 @@ export async function POST(req) {
         name: data?.name ?? null,
         email: data.email.toLowerCase(),
         phone: data.phone,
-        courseId: data?.courseId ? Number(data.courseId) : null,
-        branchId: data?.branchId ? Number(data.branchId) : null,
-        yearId: data?.yearId ? Number(data.yearId) : null,
+        courseId,
+        branchId,
+        yearId,
         address: data?.address ?? null,
-        createdBy: user.email,
+        createdBy: appUser.email,
         createdAt: new Date(),
       })
       .returning();
 
     return NextResponse.json(created, { status: 201 });
   } catch (err) {
-    if (
-      err?.cause?.code === "23505" ||
-      String(err?.cause?.detail || "").includes("already exists")
-    ) {
+    if (isUniqueConstraintError(err)) {
       return NextResponse.json({ error: "Duplicate entry" }, { status: 409 });
     }
     console.error("Error creating student:", err);
@@ -129,10 +174,12 @@ export async function GET(request) {
 // UPDATE Student
 export async function PUT(req) {
   try {
-    const { getUser } = getKindeServerSession();
-    const user = await getUser();
-    if (!user || !user.email) {
+    const { appUser } = await ensureCurrentUser();
+    if (!appUser) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (!hasRole(appUser, ["admin", "faculty"])) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const searchParams = req.nextUrl.searchParams;
@@ -146,11 +193,24 @@ export async function PUT(req) {
       );
     }
 
-    if (!data?.email || !data?.phone) {
+    if (!data?.name || !data?.email || !data?.phone || !data?.address) {
       return NextResponse.json(
-        { error: "Email and phone are required" },
+        { error: "Name, email, phone, and address are required" },
         { status: 400 },
       );
+    }
+
+    const courseId = parseOptionalId(data.courseId);
+    const branchId = parseOptionalId(data.branchId);
+    const yearId = parseOptionalId(data.yearId);
+    const referenceError = await validateActiveReferences({
+      courseId,
+      branchId,
+      yearId,
+    });
+
+    if (referenceError) {
+      return NextResponse.json({ error: referenceError }, { status: 400 });
     }
 
     // Check for duplicate active email/phone for other students.
@@ -185,9 +245,9 @@ export async function PUT(req) {
         name: data?.name ?? null,
         email: data.email.toLowerCase(),
         phone: data.phone,
-        courseId: data?.courseId ? Number(data.courseId) : null,
-        branchId: data?.branchId ? Number(data.branchId) : null,
-        yearId: data?.yearId ? Number(data.yearId) : null,
+        courseId,
+        branchId,
+        yearId,
         address: data?.address ?? null,
       })
       .where(and(eq(students.id, Number(id)), isNull(students.deletedAt)))
@@ -199,6 +259,9 @@ export async function PUT(req) {
 
     return NextResponse.json(updatedStudent, { status: 200 });
   } catch (err) {
+    if (isUniqueConstraintError(err)) {
+      return NextResponse.json({ error: "Duplicate entry" }, { status: 409 });
+    }
     console.error("Error updating student:", err);
     return NextResponse.json(
       { error: "Server error during update" },
@@ -210,10 +273,12 @@ export async function PUT(req) {
 // DELETE Student
 export async function DELETE(req) {
   try {
-    const { getUser } = getKindeServerSession();
-    const user = await getUser();
-    if (!user || !user.email) {
+    const { appUser } = await ensureCurrentUser();
+    if (!appUser) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (!hasRole(appUser, ["admin", "faculty"])) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const searchParams = req.nextUrl.searchParams;
@@ -231,6 +296,10 @@ export async function DELETE(req) {
       .set({ deletedAt: new Date() })
       .where(and(eq(students.id, Number(id)), isNull(students.deletedAt)))
       .returning();
+
+    if (result.length === 0) {
+      return NextResponse.json({ error: "Student not found" }, { status: 404 });
+    }
 
     return NextResponse.json({ result });
   } catch (err) {

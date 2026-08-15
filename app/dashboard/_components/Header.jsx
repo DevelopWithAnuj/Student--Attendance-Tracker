@@ -6,7 +6,7 @@ import MobileSideNav from "./MobileSideNav"; // Imported MobileSideNav
 import { LogoutLink } from "@kinde-oss/kinde-auth-nextjs/components";
 import NotificationBell from "./NotificationBell";
 
-const Header = () => {
+const Header = ({ userRole = "student" }) => {
   const { user, logout } = useKindeBrowserClient();
   const [isClient, setIsClient] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
@@ -30,7 +30,7 @@ const Header = () => {
       className="p-4 px-8 bg-white/80 dark:bg-slate-950/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 flex justify-between items-center sticky top-0 z-50 shadow-sm"
     >
       <div className="flex items-center gap-4">
-        {isClient && isMobile && <MobileSideNav user={user} />}
+        {isClient && isMobile && <MobileSideNav user={user} userRole={userRole} />}
         <div className="hidden md:block">
           <h2 className="text-sm font-black text-slate-400 uppercase tracking-[0.2em]">Platform</h2>
           <p className="text-xs font-bold text-slate-900 dark:text-white underline decoration-primary/30 underline-offset-4">Attendance AI Management Console</p>
