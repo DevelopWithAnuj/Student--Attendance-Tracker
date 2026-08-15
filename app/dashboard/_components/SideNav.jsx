@@ -307,45 +307,28 @@ function SideNav({ isCollapsed, toggleSidebar, userRole = "admin" }) {
         </div>
       </div>
 
-      {/* FOOTER SECTION */}
-      <div className="mt-auto pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
-        <div className="space-y-1">
-          <Link
-            href="/dashboard/help"
-            title={isCollapsed ? "Help & Documentation" : undefined}
-            className={`flex items-center gap-3 transition-all rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-900 font-bold hover:text-slate-900 dark:hover:text-white ${
-              isCollapsed
-                ? "w-11 h-11 mx-auto justify-center"
-                : "px-3 py-2 text-xs"
-            }`}
-          >
-            <HelpCircle className="w-4 h-4 shrink-0 text-slate-400" />
-            {!isCollapsed && <span className="truncate">Help & Docs</span>}
-          </Link>
-
-          <Link
-            href="/dashboard/health"
-            title={isCollapsed ? "System Health" : undefined}
-            className={`flex items-center gap-3 transition-all rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-900 font-bold hover:text-slate-900 dark:hover:text-white ${
-              isCollapsed
-                ? "w-11 h-11 mx-auto justify-center"
-                : "px-3 py-2 text-xs"
-            }`}
-          >
-            <ActivitySquare className="w-4 h-4 shrink-0 text-slate-400" />
-            {!isCollapsed && (
-              <div className="flex items-center justify-between w-full">
-                <span className="truncate">System Health</span>
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              </div>
-            )}
-          </Link>
-        </div>
-
-        {/* PROFILE QUICK-CARD WIDGET */}
+      {/* FOOTER SECTION / PROFILE QUICK-CARD WIDGET */}
+      <div className="mt-auto pt-4 border-t border-slate-100 dark:border-slate-800">
         <div className="rounded-2xl bg-slate-50/70 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800 p-2 transition-all">
           {!isCollapsed && isProfileExpanded && (
             <div className="mb-2 pb-2 border-b border-slate-200 dark:border-slate-800 space-y-1 animate-fadeIn">
+              <Link
+                href="/dashboard/help"
+                className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-950 hover:text-slate-900 dark:hover:text-white transition-colors w-full"
+              >
+                <HelpCircle className="w-4 h-4 shrink-0 text-slate-400" />
+                <span className="truncate">Help & Docs</span>
+              </Link>
+
+              <Link
+                href="/dashboard/health"
+                className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-slate-500 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-950 hover:text-slate-900 dark:hover:text-white transition-colors w-full"
+              >
+                <ActivitySquare className="w-4 h-4 shrink-0 text-slate-400" />
+                <span className="truncate">System Health</span>
+                <span className="ml-auto w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+              </Link>
+
               <LogoutLink className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors w-full">
                 <LogOut className="w-4 h-4 shrink-0" />
                 <span>Sign Out</span>
