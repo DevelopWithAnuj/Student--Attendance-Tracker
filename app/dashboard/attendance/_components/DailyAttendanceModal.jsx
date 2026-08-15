@@ -79,13 +79,11 @@ function DailyAttendanceModal({
     }
 
     setLoading(true);
-    const day = parseInt(format(date, "d"));
     const dateStr = format(date, "yyyy-MM-dd");
     
     const attendanceData = Object.keys(attendance).map(studentId => ({
       studentId: parseInt(studentId),
       status: attendance[studentId],
-      day: day,
       date: dateStr,
     })).filter(item => item.status !== undefined);
 

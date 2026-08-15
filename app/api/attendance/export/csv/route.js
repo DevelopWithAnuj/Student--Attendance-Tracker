@@ -1,7 +1,7 @@
 import { db } from "@/utils/db";
 import { attendance, branches, courses, students, years } from "@/utils/schema";
 import { NextResponse } from "next/server";
-import { eq, and, gte, lte } from "drizzle-orm";
+import { eq, and, gte, lte, isNull } from "drizzle-orm";
 import moment from "moment";
 import Papa from "papaparse";
 
@@ -13,11 +13,20 @@ export async function GET(request) {
     const yearParam = searchParams.get("year");
     const monthParam = searchParams.get("month");
 
-    const conditions = [];
+    const conditions = [isNull(students.deletedAt)];
 
-    if (branchParam) conditions.push(eq(branches.name, branchParam));
-    if (courseParam) conditions.push(eq(courses.name, courseParam));
-    if (yearParam) conditions.push(eq(years.value, yearParam));
+    if (branchParam) {
+      conditions.push(eq(branches.name, branchParam));
+      conditions.push(isNull(branches.deletedAt));
+    }
+    if (courseParam) {
+      conditions.push(eq(courses.name, courseParam));
+      conditions.push(isNull(courses.deletedAt));
+    }
+    if (yearParam) {
+      conditions.push(eq(years.value, yearParam));
+      conditions.push(isNull(years.deletedAt));
+    }
 
     if (monthParam) {
       const [m, y] = monthParam.split("/");
@@ -42,13 +51,20 @@ export async function GET(request) {
       })
       .from(attendance)
       .innerJoin(students, eq(students.id, attendance.studentId))
-      .leftJoin(branches, eq(branches.id, students.branchId))
-      .leftJoin(courses, eq(courses.id, students.courseId))
-      .leftJoin(years, eq(years.id, students.yearId));
+      .leftJoin(
+        branches,
+        and(eq(branches.id, students.branchId), isNull(branches.deletedAt)),
+      )
+      .leftJoin(
+        courses,
+        and(eq(courses.id, students.courseId), isNull(courses.deletedAt)),
+      )
+      .leftJoin(
+        years,
+        and(eq(years.id, students.yearId), isNull(years.deletedAt)),
+      );
 
-    if (conditions.length > 0) {
-      query.where(and(...conditions));
-    }
+    query.where(and(...conditions));
 
     const attendances = await query;
 

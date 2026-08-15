@@ -1,7 +1,7 @@
 import { db } from "@/utils/db";
 import { attendance, students, branches, courses, years } from "@/utils/schema";
 import { NextResponse } from "next/server";
-import { eq, and, count, gte, lte, sql } from "drizzle-orm";
+import { eq, and, count, gte, lte, sql, isNull } from "drizzle-orm";
 import moment from "moment";
 
 export async function GET(req) {
@@ -11,11 +11,20 @@ export async function GET(req) {
     const yearParam = searchParams.get("year");
     const monthParam = searchParams.get("month");
 
-    const conditions = [];
+    const conditions = [isNull(students.deletedAt)];
 
-    if (branchParam) conditions.push(eq(branches.name, branchParam));
-    if (courseParam) conditions.push(eq(courses.name, courseParam));
-    if (yearParam) conditions.push(eq(years.value, yearParam));
+    if (branchParam) {
+      conditions.push(eq(branches.name, branchParam));
+      conditions.push(isNull(branches.deletedAt));
+    }
+    if (courseParam) {
+      conditions.push(eq(courses.name, courseParam));
+      conditions.push(isNull(courses.deletedAt));
+    }
+    if (yearParam) {
+      conditions.push(eq(years.value, yearParam));
+      conditions.push(isNull(years.deletedAt));
+    }
 
     if (monthParam) {
       const [m, y] = monthParam.split("/");
@@ -45,10 +54,19 @@ export async function GET(req) {
             })
             .from(attendance)
             .leftJoin(students, eq(students.id, attendance.studentId))
-            .leftJoin(branches, eq(branches.id, students.branchId))
-            .leftJoin(courses, eq(courses.id, students.courseId))
-            .leftJoin(years, eq(years.id, students.yearId))
-            .where(conditions.length > 0 ? and(...conditions) : undefined);
+            .leftJoin(
+                branches,
+                and(eq(branches.id, students.branchId), isNull(branches.deletedAt))
+            )
+            .leftJoin(
+                courses,
+                and(eq(courses.id, students.courseId), isNull(courses.deletedAt))
+            )
+            .leftJoin(
+                years,
+                and(eq(years.id, students.yearId), isNull(years.deletedAt))
+            )
+            .where(and(...conditions));
 
         return NextResponse.json({ result: summary[0] || {} });
     } catch (error) {

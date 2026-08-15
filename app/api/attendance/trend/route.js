@@ -1,7 +1,7 @@
 import { db } from "@/utils/db";
 import { attendance, students, branches, courses, years } from "@/utils/schema";
 import { NextResponse } from "next/server";
-import { and, eq, gte, lte, sql, inArray } from "drizzle-orm";
+import { and, eq, gte, lte, sql, inArray, isNull } from "drizzle-orm";
 import moment from "moment";
 
 export async function GET(request) {
@@ -33,23 +33,38 @@ export async function GET(request) {
       lte(attendance.date, endDate),
     ];
 
-    const studentConditions = [];
-    if (branchParam) studentConditions.push(eq(branches.name, branchParam));
-    if (courseParam) studentConditions.push(eq(courses.name, courseParam));
-    if (yearParam) studentConditions.push(eq(years.value, yearParam));
-
-    // Only apply subquery filter if at least one filter param was supplied
-    if (studentConditions.length > 0) {
-      const studentSubQuery = db
-        .select({ id: students.id })
-        .from(students)
-        .leftJoin(branches, eq(branches.id, students.branchId))
-        .leftJoin(courses, eq(courses.id, students.courseId))
-        .leftJoin(years, eq(years.id, students.yearId))
-        .where(and(...studentConditions));
-
-      conditions.push(inArray(attendance.studentId, studentSubQuery));
+    const studentConditions = [isNull(students.deletedAt)];
+    if (branchParam) {
+      studentConditions.push(eq(branches.name, branchParam));
+      studentConditions.push(isNull(branches.deletedAt));
     }
+    if (courseParam) {
+      studentConditions.push(eq(courses.name, courseParam));
+      studentConditions.push(isNull(courses.deletedAt));
+    }
+    if (yearParam) {
+      studentConditions.push(eq(years.value, yearParam));
+      studentConditions.push(isNull(years.deletedAt));
+    }
+
+    const studentSubQuery = db
+      .select({ id: students.id })
+      .from(students)
+      .leftJoin(
+        branches,
+        and(eq(branches.id, students.branchId), isNull(branches.deletedAt)),
+      )
+      .leftJoin(
+        courses,
+        and(eq(courses.id, students.courseId), isNull(courses.deletedAt)),
+      )
+      .leftJoin(
+        years,
+        and(eq(years.id, students.yearId), isNull(years.deletedAt)),
+      )
+      .where(and(...studentConditions));
+
+    conditions.push(inArray(attendance.studentId, studentSubQuery));
 
     const dailyAttendance = await db
       .select({

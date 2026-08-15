@@ -108,7 +108,6 @@ function StudentAttendanceGrid({
             attendanceData.push({
               studentId: parseInt(studentId),
               status: status,
-              day: parseInt(day),
               date: date,
             });
           }

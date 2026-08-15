@@ -1,12 +1,15 @@
 import { db } from "@/utils/db";
-import { courses } from "@/utils/schema";
-import { eq } from "drizzle-orm";
+import { courses, students } from "@/utils/schema";
+import { and, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getKindeServerSession } from "@kinde-oss/kinde-auth-nextjs/server";
 
 export async function GET() {
   try {
-    const result = await db.select().from(courses);
+    const result = await db
+      .select()
+      .from(courses)
+      .where(isNull(courses.deletedAt));
     return NextResponse.json({ result });
   } catch (error) {
     return NextResponse.json(
@@ -66,7 +69,7 @@ export async function PUT(req) {
     const result = await db
       .update(courses)
       .set({ name })
-      .where(eq(courses.id, id))
+      .where(and(eq(courses.id, id), isNull(courses.deletedAt)))
       .returning();
 
     return NextResponse.json({ result });
@@ -95,10 +98,22 @@ export async function DELETE(req) {
       );
     }
 
-    const result = await db
-      .delete(courses)
-      .where(eq(courses.id, id))
-      .returning();
+    const result = await db.transaction(async (tx) => {
+      const [deletedCourse] = await tx
+        .update(courses)
+        .set({ deletedAt: new Date() })
+        .where(and(eq(courses.id, id), isNull(courses.deletedAt)))
+        .returning();
+
+      if (deletedCourse) {
+        await tx
+          .update(students)
+          .set({ courseId: null })
+          .where(eq(students.courseId, id));
+      }
+
+      return deletedCourse ? [deletedCourse] : [];
+    });
 
     return NextResponse.json({ result });
   } catch (error) {

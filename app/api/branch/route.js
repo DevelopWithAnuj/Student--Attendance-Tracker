@@ -1,12 +1,15 @@
 import { db } from "@/utils/db";
-import { branches } from "@/utils/schema";
-import { eq } from "drizzle-orm";
+import { branches, students } from "@/utils/schema";
+import { and, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getKindeServerSession } from "@kinde-oss/kinde-auth-nextjs/server";
 
 export async function GET(request) {
   try {
-    const result = await db.select().from(branches);
+    const result = await db
+      .select()
+      .from(branches)
+      .where(isNull(branches.deletedAt));
     return NextResponse.json({ result });
   } catch (error) {
     return NextResponse.json(
@@ -72,7 +75,7 @@ export async function PUT(req) {
     const result = await db
       .update(branches)
       .set({ name })
-      .where(eq(branches.id, id))
+      .where(and(eq(branches.id, id), isNull(branches.deletedAt)))
       .returning();
     return NextResponse.json({ result });
   } catch (error) {
@@ -102,10 +105,22 @@ export async function DELETE(req) {
         { status: 400 },
       );
     }
-    const result = await db
-      .delete(branches)
-      .where(eq(branches.id, id))
-      .returning();
+    const result = await db.transaction(async (tx) => {
+      const [deletedBranch] = await tx
+        .update(branches)
+        .set({ deletedAt: new Date() })
+        .where(and(eq(branches.id, id), isNull(branches.deletedAt)))
+        .returning();
+
+      if (deletedBranch) {
+        await tx
+          .update(students)
+          .set({ branchId: null })
+          .where(eq(students.branchId, id));
+      }
+
+      return deletedBranch ? [deletedBranch] : [];
+    });
     return NextResponse.json({ result });
   } catch (error) {
     return NextResponse.json(

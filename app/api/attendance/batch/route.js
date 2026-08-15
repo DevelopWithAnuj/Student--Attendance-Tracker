@@ -19,9 +19,25 @@ export async function POST(req) {
       return NextResponse.json({ error: "Payload must be a non-empty array" }, { status: 400 });
     }
 
+    const attendanceRows = data
+      .filter((row) => row?.studentId && row?.date && row?.status)
+      .map((row) => ({
+        studentId: Number(row.studentId),
+        date: row.date,
+        status: row.status,
+        createdAt: new Date(),
+      }));
+
+    if (attendanceRows.length === 0) {
+      return NextResponse.json(
+        { error: "No valid attendance rows provided" },
+        { status: 400 },
+      );
+    }
+
     await db
       .insert(attendance)
-      .values(data)
+      .values(attendanceRows)
       .onConflictDoUpdate({
         target: [attendance.studentId, attendance.date],
         set: { status: sql`EXCLUDED.status` },

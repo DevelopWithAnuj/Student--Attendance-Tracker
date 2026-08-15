@@ -1,6 +1,6 @@
 import { db } from "@/utils/db";
 import { students, branches, courses, years } from "@/utils/schema";
-import { eq, and, sql, ne } from "drizzle-orm";
+import { eq, and, sql, ne, isNull, or } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getKindeServerSession } from "@kinde-oss/kinde-auth-nextjs/server";
 
@@ -15,19 +15,34 @@ export async function POST(req) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    if (!data?.email) {
-      return NextResponse.json({ error: "Email is required" }, { status: 400 });
+    if (!data?.email || !data?.phone) {
+      return NextResponse.json(
+        { error: "Email and phone are required" },
+        { status: 400 },
+      );
     }
 
-    // Check duplicate email (case-insensitive)
+    // Check duplicate active email/phone.
     const [existing] = await db
       .select()
       .from(students)
-      .where(eq(sql`lower(${students.email})`, data.email.toLowerCase()));
+      .where(
+        and(
+          isNull(students.deletedAt),
+          or(
+            eq(sql`lower(${students.email})`, data.email.toLowerCase()),
+            eq(students.phone, data.phone),
+          ),
+        ),
+      );
 
     if (existing) {
+      const field =
+        existing.email?.toLowerCase() === data.email.toLowerCase()
+          ? "Email"
+          : "Phone";
       return NextResponse.json(
-        { error: "Email already exists" },
+        { error: `${field} already exists` },
         { status: 409 },
       );
     }
@@ -37,7 +52,7 @@ export async function POST(req) {
       .values({
         name: data?.name ?? null,
         email: data.email.toLowerCase(),
-        phone: data?.phone ?? null,
+        phone: data.phone,
         courseId: data?.courseId ? Number(data.courseId) : null,
         branchId: data?.branchId ? Number(data.branchId) : null,
         yearId: data?.yearId ? Number(data.yearId) : null,
@@ -68,7 +83,7 @@ export async function GET(request) {
     const course = searchParams.get("course");
     const year = searchParams.get("year");
 
-    const conditions = [];
+    const conditions = [isNull(students.deletedAt)];
     if (branch) conditions.push(eq(branches.name, branch));
     if (course) conditions.push(eq(courses.name, course));
     if (year) conditions.push(eq(years.value, year));
@@ -85,13 +100,20 @@ export async function GET(request) {
         year: years.value,
       })
       .from(students)
-      .leftJoin(branches, eq(students.branchId, branches.id))
-      .leftJoin(courses, eq(students.courseId, courses.id))
-      .leftJoin(years, eq(students.yearId, years.id));
+      .leftJoin(
+        branches,
+        and(eq(students.branchId, branches.id), isNull(branches.deletedAt)),
+      )
+      .leftJoin(
+        courses,
+        and(eq(students.courseId, courses.id), isNull(courses.deletedAt)),
+      )
+      .leftJoin(
+        years,
+        and(eq(students.yearId, years.id), isNull(years.deletedAt)),
+      );
 
-    if (conditions.length > 0) {
-      query.where(and(...conditions));
-    }
+    query.where(and(...conditions));
 
     const result = await query;
     return NextResponse.json({ result });
@@ -124,24 +146,35 @@ export async function PUT(req) {
       );
     }
 
-    if (!data?.email) {
-      return NextResponse.json({ error: "Email is required" }, { status: 400 });
+    if (!data?.email || !data?.phone) {
+      return NextResponse.json(
+        { error: "Email and phone are required" },
+        { status: 400 },
+      );
     }
 
-    // Check for duplicate email for other students using `ne`
+    // Check for duplicate active email/phone for other students.
     const [existing] = await db
       .select()
       .from(students)
       .where(
         and(
-          eq(sql`lower(${students.email})`, data.email.toLowerCase()),
+          isNull(students.deletedAt),
+          or(
+            eq(sql`lower(${students.email})`, data.email.toLowerCase()),
+            eq(students.phone, data.phone),
+          ),
           ne(students.id, Number(id)),
         ),
       );
 
     if (existing) {
+      const field =
+        existing.email?.toLowerCase() === data.email.toLowerCase()
+          ? "Email"
+          : "Phone";
       return NextResponse.json(
-        { error: "Email already exists for another student" },
+        { error: `${field} already exists for another student` },
         { status: 409 },
       );
     }
@@ -151,13 +184,13 @@ export async function PUT(req) {
       .set({
         name: data?.name ?? null,
         email: data.email.toLowerCase(),
-        phone: data?.phone ?? null,
+        phone: data.phone,
         courseId: data?.courseId ? Number(data.courseId) : null,
         branchId: data?.branchId ? Number(data.branchId) : null,
         yearId: data?.yearId ? Number(data.yearId) : null,
         address: data?.address ?? null,
       })
-      .where(eq(students.id, Number(id)))
+      .where(and(eq(students.id, Number(id)), isNull(students.deletedAt)))
       .returning();
 
     if (!updatedStudent) {
@@ -194,8 +227,9 @@ export async function DELETE(req) {
     }
 
     const result = await db
-      .delete(students)
-      .where(eq(students.id, Number(id)))
+      .update(students)
+      .set({ deletedAt: new Date() })
+      .where(and(eq(students.id, Number(id)), isNull(students.deletedAt)))
       .returning();
 
     return NextResponse.json({ result });
